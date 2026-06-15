@@ -228,6 +228,9 @@ ssh op@<IP>
 
 # 或在 scripts 目錄
 .\verify-vm-deployment.ps1
+
+# 若出現 Security warning（從網路下載的 zip），先執行：
+Unblock-File .\scripts\verify-vm-deployment.ps1
 ```
 
 腳本會自動從 `environments/deploy` 讀取：

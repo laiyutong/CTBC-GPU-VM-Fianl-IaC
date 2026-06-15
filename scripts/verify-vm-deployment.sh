@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 #
-# 以 Azure CLI 驗證 Terraform 部署的 Linux VM：運行狀態、RHEL 映像、私人 IP。
+# Verify Terraform-deployed Linux VMs via Azure CLI.
 #
-# 使用方式（一行即可，無需參數）:
-#   在專案根目錄:  ./scripts/verify-vm-deployment.sh
-#   在 scripts 目錄: ./verify-vm-deployment.sh
-#   macOS/Linux 請用 .sh；.ps1 僅供 Windows PowerShell
+# Usage (no parameters required):
+#   From project root:  ./scripts/verify-vm-deployment.sh
+#   From scripts dir:   ./verify-vm-deployment.sh
+#   Use .sh on macOS/Linux; use .ps1 on Windows PowerShell
 #
-# 自動從 environments/deploy 讀取:
-#   - terraform.tfvars  → subscription_id
-#   - terraform output  → resource_group_name、linux_virtual_machine_names
+# Reads automatically from environments/deploy:
+#   - terraform.tfvars  -> subscription_id
+#   - terraform output  -> resource_group_name, linux_virtual_machine_names
 #
-# 驗證項目（每台 VM）:
-#   1. Power State 為 running
-#   2. OS 映像為 RHEL（publisher RedHat / offer RHEL）
-#   3. VM SKU 為 Standard_NC40ads_H100_v5
-#   4. 已配置私人 IP
+# Checks per VM:
+#   1. Power State is running
+#   2. OS image is RHEL (publisher RedHat / offer contains RHEL)
+#   3. VM SKU is Standard_NC40ads_H100_v5
+#   4. Private IP is configured
 #
-# 前置條件: az login、terraform apply 已完成、terraform.tfvars 已設定
-# 結束碼: 0 = 全部通過，1 = 至少一台失敗
+# Prerequisites: az login, terraform apply completed, terraform.tfvars configured
+# Exit code: 0 = all passed, 1 = at least one failed
 #
 set -euo pipefail
 
@@ -43,10 +43,10 @@ die() {
 }
 
 require_cmd() {
-  command -v "$1" >/dev/null 2>&1 || die "找不到指令: ${1}（請先安裝）"
+  command -v "$1" >/dev/null 2>&1 || die "Command not found: $1"
 }
 
-# 從 terraform.tfvars 讀取簡單字串變數（key = "value"）
+# Read a simple quoted string from terraform.tfvars (key = "value")
 read_tfvars_string() {
   local key="$1"
   local file="$2"
@@ -58,7 +58,7 @@ read_tfvars_string() {
   printf '%s' "$value"
 }
 
-# 從 terraform output（HCL 文字格式）解析 VM 名稱（值以 vm- 開頭）
+# Parse VM names from terraform output (HCL text; values start with vm-)
 parse_vm_names_from_terraform_output() {
   local line name
   VM_NAMES=()
@@ -72,31 +72,31 @@ parse_vm_names_from_terraform_output() {
 
 load_deploy_context() {
   require_cmd terraform
-  [[ -d "$TERRAFORM_DIR" ]] || die "Terraform 目錄不存在: $TERRAFORM_DIR"
-  [[ -f "$TFVARS_FILE" ]] || die "找不到 ${TFVARS_FILE}（請先 cp terraform.tfvars.example terraform.tfvars 並設定）"
+  [[ -d "$TERRAFORM_DIR" ]] || die "Terraform directory not found: $TERRAFORM_DIR"
+  [[ -f "$TFVARS_FILE" ]] || die "terraform.tfvars not found: $TFVARS_FILE (copy from terraform.tfvars.example first)"
 
-  log_info "讀取 terraform.tfvars（${TFVARS_FILE}）"
+  log_info "Reading terraform.tfvars ($TFVARS_FILE)"
   SUBSCRIPTION_ID="$(read_tfvars_string subscription_id "$TFVARS_FILE")" \
-    || die "無法從 terraform.tfvars 讀取 subscription_id"
-  [[ "$SUBSCRIPTION_ID" != *"<"* ]] || die "terraform.tfvars 的 subscription_id 仍為占位值，請先設定"
+    || die "Cannot read subscription_id from terraform.tfvars"
+  [[ "$SUBSCRIPTION_ID" != *"<"* ]] || die "subscription_id in terraform.tfvars is still a placeholder"
 
-  log_info "讀取 terraform output（${TERRAFORM_DIR}）"
+  log_info "Reading terraform output ($TERRAFORM_DIR)"
   RESOURCE_GROUP="$(cd "$TERRAFORM_DIR" && terraform output -raw resource_group_name 2>/dev/null)" \
-    || die "無法讀取 resource_group_name（請先於 environments/deploy 執行 terraform apply）"
-  [[ -n "$RESOURCE_GROUP" ]] || die "無法從 terraform output 取得 resource_group_name"
+    || die "Cannot read resource_group_name (run terraform apply in environments/deploy first)"
+  [[ -n "$RESOURCE_GROUP" ]] || die "Cannot read resource_group_name from terraform output"
 
   parse_vm_names_from_terraform_output \
-    || die "無法讀取 linux_virtual_machine_names（請先於 environments/deploy 執行 terraform apply）"
-  [[ ${#VM_NAMES[@]} -gt 0 ]] || die "terraform output 中沒有 VM 名稱"
+    || die "Cannot read linux_virtual_machine_names (run terraform apply in environments/deploy first)"
+  [[ ${#VM_NAMES[@]} -gt 0 ]] || die "No VM names in terraform output"
 
-  log_info "訂閱: $SUBSCRIPTION_ID"
-  log_info "資源群組: $RESOURCE_GROUP"
-  log_info "VM 清單: ${VM_NAMES[*]}"
+  log_info "Subscription: $SUBSCRIPTION_ID"
+  log_info "Resource group: $RESOURCE_GROUP"
+  log_info "VMs: ${VM_NAMES[*]}"
 }
 
 ensure_az_login() {
   if ! az account show >/dev/null 2>&1; then
-    die "尚未登入 Azure CLI，請先執行: az login"
+    die "Not logged in to Azure CLI. Run: az login"
   fi
   az account set --subscription "$SUBSCRIPTION_ID" >/dev/null
 }
@@ -113,10 +113,10 @@ check_vm() {
   local failed=0
 
   echo ""
-  log_info "檢查 VM: $vm_name"
+  log_info "Checking VM: $vm_name"
 
   if ! az vm show -g "$RESOURCE_GROUP" -n "$vm_name" >/dev/null 2>&1; then
-    log_fail "$vm_name: VM 不存在於資源群組 $RESOURCE_GROUP"
+    log_fail "$vm_name: VM not found in resource group $RESOURCE_GROUP"
     return 1
   fi
 
@@ -135,30 +135,30 @@ check_vm() {
     --query "privateIps" -o tsv 2>/dev/null || true)"
 
   if [[ "$power_state" == "PowerState/running" ]]; then
-    log_pass "$vm_name: 運行狀態 = running"
+    log_pass "$vm_name: power state = running"
   else
-    log_fail "$vm_name: 運行狀態 = ${power_state:-未知}（預期 PowerState/running）"
+    log_fail "$vm_name: power state = ${power_state:-unknown} (expected PowerState/running)"
     failed=1
   fi
 
   if is_rhel_image "$publisher" "$offer"; then
-    log_pass "$vm_name: OS 映像為 RHEL ($publisher / $offer / $image_sku)"
+    log_pass "$vm_name: OS image is RHEL ($publisher / $offer / $image_sku)"
   else
-    log_fail "$vm_name: OS 映像非 RHEL（publisher=$publisher, offer=$offer, sku=$image_sku）"
+    log_fail "$vm_name: OS image is not RHEL (publisher=$publisher, offer=$offer, sku=$image_sku)"
     failed=1
   fi
 
   if [[ "$vm_size" == "$EXPECTED_VM_SKU" ]]; then
     log_pass "$vm_name: VM SKU = $vm_size"
   else
-    log_fail "$vm_name: VM SKU = ${vm_size:-未知}（預期 ${EXPECTED_VM_SKU}）"
+    log_fail "$vm_name: VM SKU = ${vm_size:-unknown} (expected $EXPECTED_VM_SKU)"
     failed=1
   fi
 
   if [[ -n "$private_ip" && "$private_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    log_pass "$vm_name: 私人 IP = $private_ip"
+    log_pass "$vm_name: private IP = $private_ip"
   else
-    log_fail "$vm_name: 未取得有效私人 IP（值: ${private_ip:-空}）"
+    log_fail "$vm_name: invalid private IP (value: ${private_ip:-empty})"
     failed=1
   fi
 
@@ -170,7 +170,7 @@ main() {
   load_deploy_context
   ensure_az_login
 
-  log_info "開始驗證 ${#VM_NAMES[@]} 台 VM"
+  log_info "Verifying ${#VM_NAMES[@]} VM(s)"
 
   local total_failed=0 vm
   for vm in "${VM_NAMES[@]}"; do
@@ -181,11 +181,11 @@ main() {
 
   echo ""
   if [[ "$total_failed" -eq 0 ]]; then
-    log_pass "全部 ${#VM_NAMES[@]} 台 VM 驗證通過"
+    log_pass "All ${#VM_NAMES[@]} VM(s) passed verification"
     exit 0
   fi
 
-  log_fail "${total_failed} / ${#VM_NAMES[@]} 台 VM 驗證失敗"
+  log_fail "${total_failed} / ${#VM_NAMES[@]} VM(s) failed verification"
   exit 1
 }
 
