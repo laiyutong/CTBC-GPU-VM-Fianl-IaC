@@ -1,0 +1,19 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# 環境變數（含訂閱 ID、密碼等機敏資訊）
+environments/deploy/terraform.tfvars
+!environments/deploy/terraform.tfvars.example
+
+# macOS
+.DS_Store

@@ -1,0 +1,97 @@
+# =============================================================================
+# 使用方式
+#   1. 複製為 terraform.tfvars：  cp terraform.tfvars.example terraform.tfvars
+#   2. 將「必填」區塊的占位值（<...>）全部改為您的實際環境值
+#   3. 未寫入的欄位會自動使用 variables.tf 的預設值，不必把預設值複製進來
+#   4. 進階／暫不需要的功能，請見本檔案末尾「選用設定參考」
+# =============================================================================
+
+# --- 必填：以下為占位範例，部署前請全部改為實際值 ---
+subscription_id      = "<YOUR-SUBSCRIPTION-ID>" # Azure 訂閱 GUID 
+vnet_subscription_id = "<YOUR-VNET-SUBSCRIPTION-ID>"
+
+existing_resource_group_name = "<YOUR-RESOURCE-GROUP>"     # VM 等資源所在的 RG（須已存在）
+existing_vnet_resource_group = "<YOUR-VNET-RESOURCE-GROUP>" # VNet 所在的 RG
+existing_vnet_name           = "<YOUR-VNET-NAME>"
+existing_subnet_name         = "<YOUR-SUBNET-NAME>"
+
+location = "<YOUR-REGION>" # 例如 japaneast、australiaeast；須與 VNet／Subnet 所在 region 一致
+
+linux_vms = {
+  # 多台 VM 規格相同：於下方區塊內設定 vm_count = N 即可（名稱自動為 <YOUR-VM-NAME>-01、-02…）
+  # 各台 VM 設定不同（SKU、映像等）時：複製下方整段 { }，左側 key 改名（例：gpu-training = {）並修改區塊內參數；每組 vm_count 維持 1
+  gpu-linux = {
+    # --- 必填 ---
+    # vm_count = 1
+    vm_name = "<YOUR-VM-NAME>"
+    vm_size = "Standard_NC40ads_H100_v5"
+
+    # --- 建議設定：映像（省略時預設 RedHat RHEL 9-lvm-gen2；可依需求修改）---
+    source_image_publisher = "RedHat"
+    source_image_offer     = "RHEL"
+    source_image_sku       = "9-lvm-gen2"
+    source_image_version   = "latest"
+
+    # --- 建議設定：本機帳號（密碼登入；密碼由 Terraform 隨機產生並寫入 output）---
+    admin_username          = "azureuser"
+    generate_admin_password = true
+
+    op_username          = "op"
+    generate_op_password = true
+  }
+}
+
+# =============================================================================
+# 選用設定參考
+#   要用時：取消註解，複製到上方該 VM 的 { } 區塊內（例如 gpu-linux = { ... }）
+#   沒複製：自動使用 variables.tf 的預設值
+# =============================================================================
+#
+# --- GPU 驅動擴充（預設關閉）---
+# enable_gpu_driver_extension = true
+#
+# --- 選用：根層級開機診斷／備份模式（預設皆為 per_vm_stack，可省略）---
+# boot_diagnostics_storage_mode                = "per_vm_stack" # 或 "shared"
+# shared_boot_diagnostics_storage_account_name = ""             # shared 模式時必填
+# backup_recovery_vault_mode                   = "per_vm_stack" # 或 "shared"
+#
+# --- 網路 ---
+# public_ip_enabled           = true
+# public_ip_sku               = "Standard"       # 預設 Standard
+# public_ip_allocation_method = "Static"         # 預設 Static
+# private_ip_allocation       = "Dynamic"        # 預設 Dynamic
+# private_ip_address        = "10.0.1.10"       # Static 私人 IP 時必填
+# accelerated_networking    = true             # 預設 true
+#
+# --- 可用性 ---
+# availability_zone       = []                   # 預設 ["1"]；不部署到 Zone 時設 []
+# enable_availability_set = false                # 預設 false
+#
+# --- 磁碟 ---
+# os_disk_type    = "StandardSSD_LRS"            # 預設 StandardSSD_LRS
+# os_disk_size_gb = 128                          # 預設 128
+# data_disk_enabled = true
+# data_disk_count   = 1
+# data_disk_size_gb = 128
+# data_disk_type    = "StandardSSD_LRS"
+#
+# --- 開機診斷（預設關閉，以下僅在 boot_diagnostics_enabled = true 時有意義）---
+# boot_diagnostics_enabled              = true
+# boot_diagnostics_storage_account_name = "唯一名稱" # per_vm_stack 模式必填（3–24 字元小寫英數）
+#
+# --- 自動關機（預設關閉，以下僅在 auto_shutdown_enabled = true 時有意義）---
+# auto_shutdown_enabled  = true
+# auto_shutdown_time     = "2000"                # 預設 "2000"（HHmm）
+# auto_shutdown_timezone = "UTC"                 # 預設 "UTC"
+#
+# --- 備份（預設關閉，以下僅在 backup_enabled = true 時有意義）---
+# backup_enabled                      = true
+# recovery_vault_name                 = "my-rsv"
+# recovery_vault_resource_group       = null     # 留空則與 VM 同 RG
+# backup_policy_frequency             = "Daily"  # 預設 Daily
+# backup_policy_time                  = "23:00"  # 預設 "23:00"
+# backup_policy_retention_daily_count = 30       # 預設 30
+#
+# --- 手動指定密碼（取代隨機產生）---
+# admin_password = "your-password"
+# op_password        = "your-password"
